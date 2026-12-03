@@ -1,0 +1,198 @@
+# Customer and vendor master — migration readiness configuration.
+#
+# In the legacy ECC landscape a customer and a vendor are separate objects. In
+# the target S/4HANA instance both are roles on a single Business Partner, so
+# this domain carries both record types and the match step is responsible for
+# recognising when one real company arrives as two records.
+
+domain: business_partner
+key_field: partner_number
+source_field: source_system
+
+rules:
+  - id: BP-001
+    field: partner_number
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      without a partner number the record cannot be referenced by an order,
+      invoice or payment
+
+  - id: BP-002
+    field: name
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      an unnamed business partner cannot be matched to a trading counterparty
+      or shown on a legal document
+
+  - id: BP-003
+    field: record_type
+    kind: allowed_values
+    dimension: VALIDITY
+    severity: BLOCKING
+    params:
+      values: [CUSTOMER, VENDOR]
+    business_impact: >-
+      the record type decides which Business Partner role is assigned in the
+      target; an unrecognised type produces a partner with no usable role
+
+  - id: BP-004
+    field: country
+    kind: pattern
+    dimension: CONFORMITY
+    severity: BLOCKING
+    params:
+      pattern: "[A-Z]{2}"
+    business_impact: >-
+      country drives tax determination and the address format; a non ISO
+      two-character code fails both
+
+  - id: BP-005
+    field: country
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      a partner with no country cannot be tax-determined or shipped to
+
+  - id: BP-006
+    field: tax_id
+    kind: conditional_required
+    dimension: CONSISTENCY
+    severity: BLOCKING
+    params:
+      when_field: record_type
+      when_value_in: [VENDOR]
+      # A vendor without a tax registration cannot be paid compliantly.
+      # Customers are not held to the same rule: a cash or export customer
+      # legitimately has none, and blocking those would hold back good data.
+    business_impact: >-
+      a vendor without a tax registration number cannot be paid without a
+      withholding tax exposure, and the invoice will fail statutory reporting
+
+  - id: BP-007
+    field: email
+    kind: pattern
+    dimension: VALIDITY
+    severity: ADVISORY
+    params:
+      pattern: "[^@\\s]+@[^@\\s]+\\.[A-Za-z]{2,}"
+    business_impact: >-
+      order confirmations and remittance advice bounce; the partner still
+      trades, so it is reported rather than held
+
+  - id: BP-008
+    field: payment_terms
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      without payment terms the due date cannot be calculated, so invoices
+      land in the ledger with no ageing
+
+  - id: BP-009
+    field: name
+    kind: max_length
+    dimension: CONFORMITY
+    severity: ADVISORY
+    params:
+      length: 80
+    business_impact: >-
+      the target name field holds 80 characters; longer names are truncated
+      on legal documents
+
+value_maps:
+  record_type:
+    map:
+      CUSTOMER: CUSTOMER
+      CUST: CUSTOMER
+      SOLD_TO: CUSTOMER
+      DEBTOR: CUSTOMER
+      VENDOR: VENDOR
+      SUPPLIER: VENDOR
+      CREDITOR: VENDOR
+
+  payment_terms:
+    map:
+      NT30: Z030
+      NET30: Z030
+      "30D": Z030
+      NT45: Z045
+      NET45: Z045
+      NT60: Z060
+      NET60: Z060
+      IMMEDIATE: Z000
+      COD: Z000
+
+  country:
+    # The target takes ISO 3166-1 alpha-2. Legacy systems hold a mixture of
+    # alpha-2, alpha-3 and full names, so all three route to the same code.
+    # A value that is none of them — "PTG" below — is a genuine data error and
+    # is left unmapped deliberately, so the gate holds it.
+    map:
+      IN: IN
+      IND: IN
+      INDIA: IN
+      NL: NL
+      NLD: NL
+      NETHERLANDS: NL
+      GB: GB
+      UK: GB
+      GBR: GB
+      US: US
+      USA: US
+      DE: DE
+      DEU: DE
+      GERMANY: DE
+      FR: FR
+      FRA: FR
+      FRANCE: FR
+      IT: IT
+      ITA: IT
+      ITALY: IT
+      BE: BE
+      BEL: BE
+      BELGIUM: BE
+      DK: DK
+      DNK: DK
+      DENMARK: DK
+      AT: AT
+      AUT: AT
+      AUSTRIA: AT
+      CH: CH
+      CHE: CH
+      SWITZERLAND: CH
+      PT: PT
+      PRT: PT
+      PORTUGAL: PT
+      LV: LV
+      LVA: LV
+      LATVIA: LV
+      MG: MG
+      MDG: MG
+      MADAGASCAR: MG
+
+  name:
+    pass_through: true
+
+# Match strategies, strongest evidence first. A record joins at most one
+# group, under the strongest basis available to it.
+match_strategies:
+  - [tax_id, country]
+  - [name, country]
+
+# Survivorship order. The system with the most governed master data wins a
+# contested field; unlisted systems sort last.
+source_priority: [SAP_ECC_EU, SAP_ECC_IN, LEGACY_CRM]
+
+references:
+  - id: BP-REF-001
+    field: company_code
+    target_domain: company_code
+    severity: BLOCKING
+    description: >-
+      the company code is not in migration scope, so the partner would load
+      without the entity it transacts under

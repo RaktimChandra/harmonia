@@ -1,0 +1,201 @@
+# Material master — migration readiness configuration.
+#
+# Rules are owned by the Product/Material domain lead and the Business
+# Information Experts for supply chain. Every rule states what breaks
+# downstream when it fails, so the defect register can be worked in business
+# priority order rather than alphabetically.
+#
+# Severity is a business decision:
+#   BLOCKING — the record cannot be transacted on; hold it back from the load.
+#   ADVISORY — the record works; the gap is reported and fixed after go-live.
+
+domain: material
+key_field: material_number
+source_field: source_system
+
+rules:
+  - id: MAT-001
+    field: material_number
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      without a material number the record cannot be created or referenced by
+      any purchase order, production order or stock movement
+
+  - id: MAT-002
+    field: material_number
+    kind: pattern
+    dimension: CONFORMITY
+    severity: BLOCKING
+    params:
+      pattern: "[A-Z0-9][A-Z0-9-]{3,17}"
+    business_impact: >-
+      the target numbering standard is alphanumeric, 4 to 18 characters;
+      anything else is rejected at load
+
+  - id: MAT-003
+    field: material_description
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      an unnamed material cannot be picked in a sales order or recognised on a
+      pick list by a warehouse operator
+
+  - id: MAT-004
+    field: material_description
+    kind: max_length
+    dimension: CONFORMITY
+    severity: ADVISORY
+    params:
+      length: 40
+    business_impact: >-
+      the target description field holds 40 characters; longer text is
+      truncated silently, so it is flagged for the business to shorten
+      deliberately rather than have the system choose
+
+  - id: MAT-005
+    field: base_unit_of_measure
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      without a base unit of measure stock quantities are meaningless and
+      costing cannot run
+
+  - id: MAT-006
+    field: material_type
+    kind: allowed_values
+    dimension: VALIDITY
+    severity: BLOCKING
+    params:
+      values: [FERT, HALB, ROH, VERP, HAWA]
+    business_impact: >-
+      material type drives the whole field schema and account determination;
+      an unrecognised type produces a record with the wrong fields entirely
+
+  - id: MAT-007
+    field: gross_weight
+    kind: numeric_range
+    dimension: VALIDITY
+    severity: ADVISORY
+    params:
+      min: 0
+      max: 100000
+    business_impact: >-
+      a negative or implausible weight distorts transport planning and
+      freight cost allocation
+
+  - id: MAT-008
+    field: shelf_life_days
+    kind: conditional_required
+    dimension: CONSISTENCY
+    severity: BLOCKING
+    params:
+      when_field: batch_managed
+      when_value_in: ["X", "YES", "TRUE"]
+      # Only batch-managed materials carry a shelf life. Making it
+      # unconditionally mandatory would raise a defect on every packaging
+      # material in the catalogue.
+    business_impact: >-
+      a batch-managed food material without a shelf life cannot have an expiry
+      date derived, which is a food safety and recall traceability failure
+
+  - id: MAT-009
+    field: shelf_life_days
+    kind: numeric_range
+    dimension: VALIDITY
+    severity: BLOCKING
+    params:
+      min: 1
+      max: 1095
+    business_impact: >-
+      a shelf life of zero or beyond three years is outside anything the
+      frozen dessert range supports and indicates a unit-of-time error
+
+  - id: MAT-010
+    field: plant
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      a material not extended to a plant cannot be produced, stored or sold
+      anywhere in the target landscape
+
+# Value maps collapse the legacy code lists onto the target's value set.
+# An unmapped value is reported and blocks the affected records rather than
+# being passed through: passing it through is how a load "succeeds" and leaves
+# the target holding a code nothing downstream understands.
+value_maps:
+  base_unit_of_measure:
+    map:
+      EA: EA
+      EACH: EA
+      PC: EA
+      PCS: EA
+      UNIT: EA
+      KG: KG
+      KGM: KG
+      KILO: KG
+      KILOGRAM: KG
+      G: G
+      GRM: G
+      L: L
+      LTR: L
+      LITRE: L
+      ML: ML
+      CS: CS
+      CASE: CS
+      CTN: CS
+
+  material_type:
+    map:
+      FERT: FERT          # finished good
+      FINISHED: FERT
+      FG: FERT
+      HALB: HALB          # semi-finished
+      SEMI: HALB
+      WIP: HALB
+      ROH: ROH            # raw material
+      RAW: ROH
+      INGREDIENT: ROH
+      VERP: VERP          # packaging
+      PACK: VERP
+      PACKAGING: VERP
+      HAWA: HAWA          # traded good
+      TRADED: HAWA
+
+  storage_condition:
+    map:
+      FROZEN: F1
+      DEEP_FROZEN: F1
+      "-18C": F1
+      CHILLED: C1
+      "4C": C1
+      AMBIENT: A1
+      ROOM: A1
+
+  material_description:
+    # Free text, not a code list — the target takes it as written.
+    pass_through: true
+
+# Referential dependencies on other master data objects. These are the
+# "orphan data" findings: the record itself is valid, but what it points at
+# is not coming across.
+references:
+  - id: MAT-REF-001
+    field: plant
+    target_domain: plant
+    severity: BLOCKING
+    description: >-
+      the plant is not in the migration scope list, so the material would load
+      with an extension to a plant that does not exist in the target
+
+  - id: MAT-REF-002
+    field: profit_center
+    target_domain: profit_center
+    severity: ADVISORY
+    description: >-
+      postings against this material would fail profit centre derivation at
+      month end; recoverable after go-live but it blocks reporting

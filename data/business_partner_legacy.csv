@@ -1,0 +1,37 @@
+source_system,partner_number,record_type,name,country,tax_id,email,payment_terms,company_code
+SAP_ECC_EU,C-500101,CUSTOMER,Frostline Distributors B.V.,NL,NL812345678B01,orders@frostline.example,NET30,NL10
+SAP_ECC_EU,C-500102,CUSTOMER,Noordzee Retail Group N.V.,NL,NL823456789B01,ap@noordzee.example,NET45,NL10
+SAP_ECC_EU,C-500103,CUSTOMER,Albero Supermercati S.p.A.,IT,IT12345678901,orders@albero.example,NET60,NL10
+SAP_ECC_EU,C-500104,CUSTOMER,Harbour Foods Ltd,GB,GB123456789,purchasing@harbourfoods.example,NET30,GB10
+SAP_ECC_EU,C-500105,CUSTOMER,Petit Marche SAS,FR,FR12345678901,commandes@petitmarche.example,NET45,NL10
+SAP_ECC_EU,C-500106,CUSTOMER,Kalte Kette GmbH,DE,DE123456789,bestellung@kaltekette.example,NET30,DE10
+SAP_ECC_EU,C-500107,CUSTOMER,Seaside Kiosks Limited,GB,GB234567890,hello@seasidekiosks.example,IMMEDIATE,GB10
+SAP_ECC_EU,V-700201,VENDOR,Frostline Distributors Private Limited,NL,NL812345678B01,invoices@frostline.example,NET45,NL10
+SAP_ECC_EU,V-700202,VENDOR,Belgian Couverture Works N.V.,BE,BE0123456789,sales@couvertureworks.example,NET60,NL10
+SAP_ECC_EU,V-700203,VENDOR,Nordic Dairy Cooperative,DK,DK12345678,export@nordicdairy.example,NET30,NL10
+SAP_ECC_EU,V-700204,VENDOR,Printpack Flexibles Ltd,GB,GB345678901,accounts@printpack.example,NET60,GB10
+SAP_ECC_EU,V-700205,VENDOR,Kalte Kette GmbH,DE,DE123456789,logistik@kaltekette.example,NET45,DE10
+SAP_ECC_EU,V-700206,VENDOR,Madagascar Vanilla Exporters,MG,,export@mgvanilla.example,NET60,NL10
+SAP_ECC_IN,C-510301,CUSTOMER,Sunrise Cold Chain Pvt Ltd,IN,27AABCS1234A1Z5,orders@sunrisecold.example,30D,IN10
+SAP_ECC_IN,C-510302,CUSTOMER,Metro Mart Retail India Limited,IN,07AABCM5678B1Z3,ap@metromart.example,NT45,IN10
+SAP_ECC_IN,C-510303,CUSTOMER,Bharat Kirana Network,IN,29AABCB9012C1Z1,procurement@bharatkirana.example,30D,IN10
+SAP_ECC_IN,C-510304,CUSTOMER,Coastal Freezer Marts,IN,32AABCC3456D1Z9,orders@coastalfreezer.example,NT60,IN10
+SAP_ECC_IN,C-510305,CUSTOMER,Deccan Quick Commerce Pvt Ltd,IN,36AABCD7890E1Z7,supply@deccanqc.example,30D,IN10
+SAP_ECC_IN,C-510306,CUSTOMER,Himalaya Hospitality Group,IN,05AABCH2345F1Z4,fnb@himalayahg.example,NT45,IN10
+SAP_ECC_IN,V-710401,VENDOR,Sunrise Cold Chain Private Limited,IN,27AABCS1234A1Z5,billing@sunrisecold.example,NT45,IN10
+SAP_ECC_IN,V-710402,VENDOR,Konkan Cashew Processors,IN,27AABCK6789G1Z2,sales@konkancashew.example,NT60,IN10
+SAP_ECC_IN,V-710403,VENDOR,Western Sugar Mills Ltd,IN,27AABCW1357H1Z8,accounts@westernsugar.example,NT60,IN10
+SAP_ECC_IN,V-710404,VENDOR,Deccan Quick Commerce Pvt. Ltd.,IN,36AABCD7890E1Z7,vendor@deccanqc.example,NT45,IN10
+SAP_ECC_IN,V-710405,VENDOR,Gujarat Dairy Federation,IN,24AABCG2468J1Z6,export@gujaratdairy.example,NT30,IN10
+SAP_ECC_IN,V-710406,VENDOR,Pune Carton Industries,IN,,sales@punecarton.example,NT60,IN10
+LEGACY_CRM,C-900501,CUSTOMER,Frostline Distributors BV,NL,NL812345678B01,,NET30,NL10
+LEGACY_CRM,C-900502,CUSTOMER,Harbour Foods Limited,GB,GB123456789,purchasing@harbourfoods.example,NET30,GB10
+LEGACY_CRM,C-900503,CUSTOMER,Alpine Gelato Partners,CH,CHE123456789,orders@alpinegelato.example,NET30,ZZ99
+LEGACY_CRM,C-900504,DEBTOR,Baltic Frozen Trading,LV,LV12345678901,orders@balticfrozen.example,NET45,NL10
+LEGACY_CRM,C-900505,CUSTOMER,,PT,PT123456789,orders@unnamed.example,NET30,NL10
+LEGACY_CRM,C-900506,CUSTOMER,Riviera Beach Concessions,FR,FR98765432109,not-an-email,NET45,NL10
+LEGACY_CRM,C-900507,SOLD_TO,Tyrol Mountain Resorts GmbH,AT,ATU12345678,orders@tyrolresorts.example,NET60,NL10
+LEGACY_CRM,C-900508,CUSTOMER,Lisbon Seafront Vending,PTG,PT234567890,orders@lisbonvending.example,NET30,NL10
+LEGACY_CRM,C-900509,CUSTOMER,Corner Shop Collective,GB,GB456789012,orders@cornershop.example,,GB10
+LEGACY_CRM,V-920601,SUPPLIER,Printpack Flexibles Limited,GB,GB345678901,accounts@printpack.example,NET60,GB10
+LEGACY_CRM,V-920602,CREDITOR,Alpine Logistics Services,CH,CHE987654321,invoices@alpinelogistics.example,NET45,ZZ99
