@@ -6,3 +6,10 @@ build/
 dist/
 out/
 .venv/
+
+# Generated specification workbooks. The Markdown in docs/ is the reviewable
+# artefact and is checked in; the .xlsx is a convenience for business reviewers
+# and is rebuilt by `harmonia spec`. Excel rewrites internal timestamps on
+# every build, so committing it would make the CI freshness check fail on a
+# file whose content never changed.
+docs/*.xlsx

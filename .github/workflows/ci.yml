@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12"]
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,17 +21,58 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]"
-      - name: Run tests
-        run: python -m pytest -q
-      - name: Run the pipeline end to end
+      - name: Run tests with coverage
+        run: python -m pytest -q --cov=harmonia --cov-report=term --cov-fail-under=95
+
+  pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Readiness run for every domain
         run: |
           python -m harmonia.cli run \
             --config config/material.yaml \
             --source data/material_legacy_eu.csv data/material_legacy_in.csv \
             --scope data/scope_plant.csv data/scope_profit_center.csv \
-            --out out
+            --waivers config/waivers.yaml --out out
           python -m harmonia.cli run \
             --config config/business_partner.yaml \
             --source data/business_partner_legacy.csv \
-            --scope data/scope_company_code.csv \
-            --out out
+            --scope data/scope_company_code.csv --out out
+          python -m harmonia.cli run \
+            --config config/profit_center.yaml \
+            --source data/profit_center_legacy.csv \
+            --scope data/scope_company_code.csv --out out
+
+      - name: Load sequence must stay acyclic
+        run: |
+          python -m harmonia.cli plan --config \
+            config/profit_center.yaml config/material.yaml config/business_partner.yaml
+
+      - name: Reconcile a load against itself
+        run: |
+          cp out/material_load_ready.csv out/material_from_target.csv
+          python -m harmonia.cli reconcile \
+            --sent out/material_load_ready.csv \
+            --loaded out/material_from_target.csv \
+            --key material_number --compare material_description \
+            --total gross_weight
+
+      - name: Specifications must match the configs
+        run: |
+          python -m harmonia.cli spec --config config/material.yaml --out docs
+          python -m harmonia.cli spec --config config/business_partner.yaml --out docs
+          python -m harmonia.cli spec --config config/profit_center.yaml --out docs
+          python -m harmonia.cli plan --config \
+            config/profit_center.yaml config/material.yaml config/business_partner.yaml \
+            --out docs/load_sequence.md
+          git diff --exit-code -- 'docs/*.md' \
+            || (echo "::error::docs/ is stale — run 'harmonia spec' and 'harmonia plan' and commit" && exit 1)
