@@ -13,3 +13,9 @@ out/
 # every build, so committing it would make the CI freshness check fail on a
 # file whose content never changed.
 docs/*.xlsx
+
+# pytest-cov data file
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
