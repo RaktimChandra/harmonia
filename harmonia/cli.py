@@ -95,6 +95,13 @@ def cmd_run(args: argparse.Namespace) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
 
+    from . import delta as delta_mod
+
+    snapshot = delta_mod.snapshot_run(result)
+    snapshot_path = delta_mod.write_snapshot(
+        snapshot, out / f"{config.domain}_snapshot_{snapshot.taken.isoformat()}.json"
+    )
+
     workbook = build_workbook(result, str(out / f"{config.domain}_readiness.xlsx"))
     load_path = write_csv(out / f"{config.domain}_load_ready.csv", result.load_file())
     held_path = write_csv(out / f"{config.domain}_held.csv", result.held_file())
@@ -135,6 +142,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"\nWorkbook   : {workbook}")
     print(f"Load ready : {load_path}")
     print(f"Held       : {held_path}")
+    print(f"Snapshot   : {snapshot_path}")
 
     if args.strict and gate.held:
         return 1
@@ -257,6 +265,56 @@ def cmd_mapping_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_delta(args: argparse.Namespace) -> int:
+    from . import delta as delta_mod
+    from .report import write_workbook
+
+    if args.trend:
+        snapshots = delta_mod.load_snapshots(args.trend)
+        if len(snapshots) < 2:
+            print("a trend needs at least two snapshots", file=sys.stderr)
+            return 1
+        rows = delta_mod.trend(snapshots)
+        headers = list(rows[0].keys())
+        print("  ".join(f"{h:<12}" for h in headers))
+        for row in rows:
+            print("  ".join(f"{str(row[h]):<12}" for h in headers))
+        if args.out:
+            print(f"\nWorkbook : {write_workbook(args.out, {'Trend': rows})}")
+        return 0
+
+    movement = delta_mod.compare(
+        delta_mod.read_snapshot(args.before), delta_mod.read_snapshot(args.after)
+    )
+
+    for measure, value in movement.summary().items():
+        print(f"{measure:<22}: {value}")
+
+    rules = movement.by_rule()
+    if rules:
+        print("\nMovement by rule (worst regression first):")
+        print(f"  {'Rule':<14}{'New':>5}{'Fixed':>7}{'Persisting':>12}{'Net':>6}")
+        for row in rules:
+            print(f"  {row['Rule']:<14}{row['New']:>5}{row['Fixed']:>7}"
+                  f"{row['Persisting']:>12}{row['Net change']:>6}")
+
+    stale = movement.stale_rules()
+    if stale:
+        print(f"\nUntouched since the last run: {', '.join(stale)}")
+
+    changes = movement.unmapped_change()
+    if changes:
+        print("\nUnmapped value changes:")
+        for row in changes:
+            print(f"  {row['Source value']:<20} {row['Records before']:>5} -> "
+                  f"{row['Records after']:<5} {row['Status']}")
+
+    if args.out:
+        print(f"\nWorkbook : {write_workbook(args.out, movement.rows())}")
+
+    return 1 if movement.is_regression else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="harmonia",
@@ -308,6 +366,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_map_in.add_argument("--out", default="config/value_maps.generated.yaml")
     p_map_in.set_defaults(func=cmd_mapping_import)
+
+    p_delta = sub.add_parser("delta", help="compare this run against an earlier one")
+    p_delta.add_argument("--before", help="earlier snapshot JSON")
+    p_delta.add_argument("--after", help="later snapshot JSON")
+    p_delta.add_argument("--trend", nargs="*", help="several snapshots, for a trend table")
+    p_delta.add_argument("--out", help="write the delta report to this workbook")
+    p_delta.set_defaults(func=cmd_delta)
 
     p_rec = sub.add_parser("reconcile", help="reconcile a load against what was sent")
     p_rec.add_argument("--sent", required=True)
