@@ -160,6 +160,62 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def cmd_mapping_export(args: argparse.Namespace) -> int:
+    from . import mapping as mapping_mod
+
+    config = DomainConfig.load(args.config)
+    records: list[dict[str, str]] = []
+    for source in args.source:
+        records.extend(read_csv(source))
+
+    result = run_domain(records, config, known_keys=_load_scope(args.scope or []))
+    path = mapping_mod.export_request(result.unmapped, config.value_maps, args.out)
+
+    blocked = sum(u.record_count for u in result.unmapped)
+    print(f"Unmapped values   : {len(result.unmapped)}")
+    print(f"Records blocked   : {blocked}")
+    print(f"Workbook          : {path}")
+    if not result.unmapped:
+        print("\nNothing to ask the business about — every value already maps.")
+    return 0
+
+
+def cmd_mapping_import(args: argparse.Namespace) -> int:
+    from . import mapping as mapping_mod
+
+    allowed: dict[str, set[str]] = {}
+    if args.config:
+        config = DomainConfig.load(args.config)
+        if args.strict_targets:
+            allowed = {
+                name: set(fm.mapping.values())
+                for name, fm in config.value_maps.items()
+                if not fm.pass_through
+            }
+
+    result = mapping_mod.import_response(args.workbook, allowed_targets=allowed)
+
+    for measure, value in result.summary().items():
+        print(f"{measure:<38}: {value}")
+
+    if result.problems:
+        print(f"\nValidation problems ({len(result.problems)}) — nothing written:")
+        for problem in result.problems:
+            print(f"  {problem}")
+        return 1
+
+    if result.outstanding:
+        print(f"\nStill undecided ({len(result.outstanding)}):")
+        for row in result.outstanding[:10]:
+            state = row.decision.value if row.decision else "no decision"
+            print(f"  {row.field_name:<22} {row.source_value!r:<18} {row.records:>5} rec  [{state}]")
+
+    path = mapping_mod.write_yaml(result.mappings, args.out)
+    print(f"\nWrote {result.mapped_count} agreed mappings to {path}")
+    print("Reference it from the domain config with:  include_value_maps: [<path>]")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="harmonia",
@@ -182,6 +238,27 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit non-zero when any record is held, for use in a pipeline gate",
     )
     p_run.set_defaults(func=cmd_run)
+
+    p_map = sub.add_parser("mapping", help="the value-mapping round trip with the business")
+    map_sub = p_map.add_subparsers(dest="mapping_command", required=True)
+
+    p_map_out = map_sub.add_parser("export", help="write the workbook the business fills in")
+    p_map_out.add_argument("--config", required=True)
+    p_map_out.add_argument("--source", nargs="+", required=True)
+    p_map_out.add_argument("--scope", nargs="*")
+    p_map_out.add_argument("--out", default="out/value_mapping_request.xlsx")
+    p_map_out.set_defaults(func=cmd_mapping_export)
+
+    p_map_in = map_sub.add_parser("import", help="read a returned workbook into value-map YAML")
+    p_map_in.add_argument("--workbook", required=True)
+    p_map_in.add_argument("--config", help="domain config, for validating target values")
+    p_map_in.add_argument(
+        "--strict-targets",
+        action="store_true",
+        help="reject targets outside the field's already agreed target set",
+    )
+    p_map_in.add_argument("--out", default="config/value_maps.generated.yaml")
+    p_map_in.set_defaults(func=cmd_mapping_import)
 
     p_rec = sub.add_parser("reconcile", help="reconcile a load against what was sent")
     p_rec.add_argument("--sent", required=True)

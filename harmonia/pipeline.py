@@ -50,16 +50,45 @@ class DomainConfig:
         if "key_field" not in raw:
             raise ValueError(f"{path}: config has no 'key_field' key")
 
+        value_maps = _parse_value_maps(raw.get("value_maps") or {})
+        _apply_overlays(value_maps, raw.get("include_value_maps") or [], Path(path).parent)
+
         return cls(
             domain=str(raw["domain"]),
             key_field=str(raw["key_field"]),
             source_field=str(raw.get("source_field", "source_system")),
             rules=[rules_mod.parse_rule(r) for r in raw.get("rules", [])],
-            value_maps=_parse_value_maps(raw.get("value_maps") or {}),
+            value_maps=value_maps,
             references=integrity.parse_references(raw.get("references") or []),
             match_strategies=[list(s) for s in raw.get("match_strategies", [])],
             source_priority=list(raw.get("source_priority", [])),
         )
+
+
+def _apply_overlays(
+    maps: dict[str, valuemap.FieldMap],
+    includes: Sequence[str],
+    base_dir: Path,
+) -> None:
+    """Merge generated value-map fragments on top of the inline maps.
+
+    Overlay entries win, because a fragment is produced from a decision the
+    business signed off on later than the file it is layered over. A field
+    that only appears in an overlay gets a map of its own rather than being
+    dropped, which is the usual case right after a first mapping round.
+    """
+    if not includes:
+        return
+    from . import mapping as mapping_mod
+
+    resolved = [base_dir / Path(p) if not Path(p).is_absolute() else Path(p) for p in includes]
+    overlay = mapping_mod.load_value_map_overlay(resolved)
+    for field_name, entries in overlay.items():
+        existing = maps.get(field_name)
+        if existing is None:
+            maps[field_name] = valuemap.FieldMap(field_name=field_name, mapping=dict(entries))
+        else:
+            existing.mapping.update(entries)
 
 
 def _parse_value_maps(raw: dict[str, Any]) -> dict[str, valuemap.FieldMap]:
