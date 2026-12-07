@@ -160,6 +160,27 @@ def cmd_reconcile(args: argparse.Namespace) -> int:
     return 0 if result.passed else 1
 
 
+def cmd_spec(args: argparse.Namespace) -> int:
+    from . import spec as spec_mod
+
+    config = DomainConfig.load(args.config)
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+
+    md = spec_mod.write_markdown(config, out / f"{config.domain}_data_requirements.md")
+    xlsx = spec_mod.write_workbook_spec(config, str(out / f"{config.domain}_data_requirements.xlsx"))
+
+    inventory = spec_mod.field_inventory(config)
+    print(f"Domain            : {config.domain}")
+    print(f"Fields governed   : {len(inventory)}")
+    print(f"Rules             : {len(config.rules)}")
+    print(f"Value-mapped      : {len(config.value_maps)}")
+    print(f"Dependencies      : {len(config.references)}")
+    print(f"\nMarkdown : {md}")
+    print(f"Workbook : {xlsx}")
+    return 0
+
+
 def cmd_mapping_export(args: argparse.Namespace) -> int:
     from . import mapping as mapping_mod
 
@@ -238,6 +259,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="exit non-zero when any record is held, for use in a pipeline gate",
     )
     p_run.set_defaults(func=cmd_run)
+
+    p_spec = sub.add_parser(
+        "spec", help="generate the data requirements specification from the config"
+    )
+    p_spec.add_argument("--config", required=True)
+    p_spec.add_argument("--out", default="docs")
+    p_spec.set_defaults(func=cmd_spec)
 
     p_map = sub.add_parser("mapping", help="the value-mapping round trip with the business")
     map_sub = p_map.add_subparsers(dest="mapping_command", required=True)
