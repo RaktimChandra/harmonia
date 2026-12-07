@@ -1,0 +1,51 @@
+# Waiver register.
+#
+# A waiver is a defect the business has accepted. It downgrades a blocking
+# defect to advisory so the record can load; it never deletes the defect,
+# because an accepted problem is still a problem the register should show.
+#
+# Every waiver needs an owner, a reason and an expiry. An acceptance with no
+# end date is how a temporary exception becomes permanent debt that nobody
+# revisits.
+
+waivers:
+  - id: WV-001
+    rule: MAT-REF-001
+    domain: material
+    owner: A. Mendiratta, Product Data
+    reason: >-
+      plant NL99 is a decommissioned co-packer site; the affected material is
+      being re-extended to NL01 in the next master data release and does not
+      need to block this load
+    expires: 2027-02-28
+    record_keys: [MAT-100025]
+
+  - id: WV-002
+    rule: MAT-009
+    domain: material
+    owner: R. Iyer, Supply Chain Master Data
+    reason: >-
+      the shelf life on this line was recorded in hours rather than days by the
+      legacy interface; the correction is in flight with the source team and the
+      material is not sold outside the trial region
+    expires: 2027-01-31
+    record_keys: [MAT-100026]
+
+  - id: WV-003
+    rule: MAT-004
+    domain: material
+    owner: A. Mendiratta, Product Data
+    reason: >-
+      long marketing descriptions on seasonal lines are truncated deliberately;
+      the full text lives in the PIM and is not needed in the ERP
+    expires: 2027-06-30
+
+  - id: WV-004
+    rule: BP-006
+    domain: business_partner
+    owner: S. Raghavan, Finance Master Data
+    reason: >-
+      two export vendors operate under a treaty exemption and hold no local tax
+      registration; withholding is handled manually by Finance until the target
+      tax configuration supports the exemption code
+    expires: 2027-03-31

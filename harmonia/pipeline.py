@@ -117,6 +117,7 @@ class RunResult:
     gate: GateResult
     golden: list[match.GoldenRecord]
     groups: list[match.MatchGroup]
+    waivers: Any = None
 
     @property
     def duplicate_groups(self) -> list[match.MatchGroup]:
@@ -160,6 +161,8 @@ def run_domain(
     config: DomainConfig,
     *,
     known_keys: dict[str, set[str]] | None = None,
+    waivers: Sequence[Any] = (),
+    as_of: Any = None,
 ) -> RunResult:
     """Run the full readiness pipeline for one domain."""
     source_records = [dict(r) for r in records]
@@ -196,6 +199,13 @@ def run_domain(
             source_field=config.source_field,
         )
 
+    waiver_outcome = None
+    if waivers:
+        from . import waiver as waiver_mod
+
+        waiver_outcome = waiver_mod.apply_waivers(defects, list(waivers), as_of=as_of)
+        defects = waiver_outcome.defects
+
     gate_result = apply_gate(
         harmonise_result.records,
         defects,
@@ -226,6 +236,7 @@ def run_domain(
         gate=gate_result,
         golden=golden,
         groups=groups,
+        waivers=waiver_outcome,
     )
 
 
@@ -241,6 +252,11 @@ def build_workbook(result: RunResult, path: str) -> str:
         "Unmapped values": [u.as_row() for u in result.unmapped],
         "Mapping coverage": result.value_map_coverage(),
     }
+
+    if result.waivers is not None:
+        from . import waiver as waiver_mod
+
+        sheets["Waiver register"] = waiver_mod.register_rows(result.waivers.in_scope)
 
     if result.groups:
         sheets["Duplicate groups"] = [

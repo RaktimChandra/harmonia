@@ -83,7 +83,14 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 1
 
     scope = _load_scope(args.scope or [])
-    result = run_domain(records, config, known_keys=scope)
+
+    waivers = []
+    if args.waivers:
+        from . import waiver as waiver_mod
+
+        waivers = waiver_mod.load_waivers(args.waivers)
+
+    result = run_domain(records, config, known_keys=scope, waivers=waivers)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -98,6 +105,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     print(f"Load ready        : {gate.load_ready}  ({gate.pass_rate * 100:.1f}%)")
     print(f"Held at gate      : {gate.held}")
     print(f"Defects           : {len(gate.defects)} ({len(gate.blocking_defects)} blocking)")
+    if result.waivers is not None:
+        print(f"Defects waived    : {result.waivers.waived_count}")
+        if result.waivers.expired:
+            print(f"  ! waivers expired : {len(result.waivers.expired)} "
+                  f"({', '.join(w.waiver_id for w in result.waivers.expired)})")
+        if result.waivers.unused:
+            print(f"  ! waivers unused  : {len(result.waivers.unused)} "
+                  f"({', '.join(w.waiver_id for w in result.waivers.unused)}) "
+                  "— the defect may be fixed, or the rule renamed")
+        if result.waivers.redundant:
+            print(f"    waivers redundant: {len(result.waivers.redundant)} "
+                  f"({', '.join(w.waiver_id for w in result.waivers.redundant)}) "
+                  "— the rule is only advisory, so nothing was blocked")
     print(f"Unmapped values   : {len(result.unmapped)}")
     if result.groups:
         print(f"Duplicate groups  : {len(result.duplicate_groups)}")
@@ -252,6 +272,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--config", required=True)
     p_run.add_argument("--source", nargs="+", required=True)
     p_run.add_argument("--scope", nargs="*", help="scope files for referential checks")
+    p_run.add_argument("--waivers", help="waiver register (YAML) of accepted defects")
     p_run.add_argument("--out", default="out")
     p_run.add_argument(
         "--strict",
