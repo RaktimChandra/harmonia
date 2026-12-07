@@ -118,6 +118,7 @@ class RunResult:
     golden: list[match.GoldenRecord]
     groups: list[match.MatchGroup]
     waivers: Any = None
+    skipped_references: list[str] = field(default_factory=list)
 
     @property
     def duplicate_groups(self) -> list[match.MatchGroup]:
@@ -133,6 +134,21 @@ class RunResult:
 
     def held_file(self) -> list[dict[str, str]]:
         return held_rows(self.harmonised, self.gate, key_field=self.config.key_field)
+
+    def profile_rows(self) -> list[dict[str, Any]]:
+        """Column profile of the source extract, before anything was changed.
+
+        Profiled on the source rather than the harmonised records: the point
+        of this sheet is to show what arrived, and harmonisation has already
+        rewritten values by the time the gate runs.
+        """
+        import pandas as pd
+
+        from .profile import profile_extract, profile_table
+
+        if not self.source_records:
+            return []
+        return profile_table(profile_extract(pd.DataFrame(self.source_records)))
 
     def value_map_coverage(self) -> list[dict[str, Any]]:
         """Per-field mapping coverage, worst first.
@@ -189,6 +205,7 @@ def run_domain(
         key_field=config.key_field,
         source_field=config.source_field,
     )
+    skipped_references: list[str] = []
     if config.references:
         defects += integrity.check_references(
             harmonise_result.records,
@@ -197,6 +214,7 @@ def run_domain(
             domain=config.domain,
             key_field=config.key_field,
             source_field=config.source_field,
+            skipped=skipped_references,
         )
 
     waiver_outcome = None
@@ -237,6 +255,7 @@ def run_domain(
         golden=golden,
         groups=groups,
         waivers=waiver_outcome,
+        skipped_references=skipped_references,
     )
 
 
@@ -247,6 +266,7 @@ def build_workbook(result: RunResult, path: str) -> str:
         "Summary": report.summary_rows(
             gate, len(result.unmapped), len(result.duplicate_groups)
         ),
+        "Source profile": result.profile_rows(),
         "Quality scorecard": report.scorecard_rows(gate.scorecard(), gate.total_records),
         "Defect register": [d.as_row() for d in _sorted_defects(result.defects)],
         "Unmapped values": [u.as_row() for u in result.unmapped],

@@ -57,24 +57,39 @@ def check_references(
     domain: str,
     key_field: str,
     source_field: str = "source_system",
+    skipped: list[str] | None = None,
 ) -> list[Defect]:
     """Raise a defect for each reference that points nowhere.
 
     A blank reference is left alone: whether the field is mandatory is a
     completeness question the rule engine already answers, and raising it here
     too would double-count one missing value as two defects.
+
+    A reference whose target domain has no scope list at all is **skipped**,
+    not failed. Treating a missing scope as an empty one marks every record
+    an orphan, which buries the real findings under thousands of false ones
+    and teaches the team to ignore the integrity dimension. The skip is
+    reported through `skipped` so it cannot pass unnoticed either — an
+    unchecked dependency is a gap in the run, just not a defect in the data.
     """
     references = list(references)
     defects: list[Defect] = []
 
+    checkable = []
+    for reference in references:
+        if reference.target_domain in known_keys:
+            checkable.append(reference)
+        elif skipped is not None and reference.target_domain not in skipped:
+            skipped.append(reference.target_domain)
+
     for record in records:
         key = normalise(record.get(key_field)) or "<missing key>"
         source = normalise(record.get(source_field))
-        for reference in references:
+        for reference in checkable:
             value = normalise(record.get(reference.field_name))
             if value == "":
                 continue
-            target = known_keys.get(reference.target_domain, set())
+            target = known_keys[reference.target_domain]
             if value.upper() in target:
                 continue
             defects.append(

@@ -126,6 +126,10 @@ def cmd_run(args: argparse.Namespace) -> int:
                   f"({', '.join(w.waiver_id for w in result.waivers.redundant)}) "
                   "— the rule is only advisory, so nothing was blocked")
     print(f"Unmapped values   : {len(result.unmapped)}")
+    if result.skipped_references:
+        print(f"  ! not checked     : references to "
+              f"{', '.join(result.skipped_references)} — no scope file given, "
+              "so those dependencies were not verified")
     if result.groups:
         print(f"Duplicate groups  : {len(result.duplicate_groups)}")
         print(f"Business Partners : {len(result.business_partner_groups)} customer+vendor merges")
@@ -222,6 +226,10 @@ def cmd_mapping_export(args: argparse.Namespace) -> int:
 
     blocked = sum(u.record_count for u in result.unmapped)
     print(f"Unmapped values   : {len(result.unmapped)}")
+    if result.skipped_references:
+        print(f"  ! not checked     : references to "
+              f"{', '.join(result.skipped_references)} — no scope file given, "
+              "so those dependencies were not verified")
     print(f"Records blocked   : {blocked}")
     print(f"Workbook          : {path}")
     if not result.unmapped:

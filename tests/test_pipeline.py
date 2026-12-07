@@ -123,6 +123,54 @@ def test_reference_matching_ignores_case():
                             key_field="material_number") == []
 
 
+def test_a_target_domain_with_no_scope_is_skipped_not_failed():
+    """Regression: a missing scope file marked every record an orphan.
+
+    Treating "no scope supplied" as "an empty scope" buried the real findings
+    under one false defect per record and taught the reader to ignore the
+    integrity dimension entirely.
+    """
+    reference = Reference(rule_id="R1", field_name="plant",
+                          target_domain="plant", description="x")
+    skipped: list[str] = []
+    defects = check_references(
+        [{"material_number": "M1", "plant": "NL01"}],
+        [reference],
+        {},                      # no scope for 'plant' at all
+        domain="m",
+        key_field="material_number",
+        skipped=skipped,
+    )
+    assert defects == []
+    assert skipped == ["plant"]
+
+
+def test_an_explicitly_empty_scope_still_fails_everything():
+    """Different from no scope: an empty list says nothing is in scope."""
+    reference = Reference(rule_id="R1", field_name="plant",
+                          target_domain="plant", description="x")
+    defects = check_references(
+        [{"material_number": "M1", "plant": "NL01"}],
+        [reference],
+        {"plant": set()},
+        domain="m",
+        key_field="material_number",
+    )
+    assert len(defects) == 1
+
+
+def test_a_skipped_dependency_is_reported_on_the_run():
+    config = DomainConfig.load(CONFIG / "material.yaml")
+    records = read_csv(DATA / "material_legacy_eu.csv")
+    result = run_domain(records, config)          # no known_keys
+    assert set(result.skipped_references) == {"plant", "profit_center"}
+
+
+def test_a_run_with_scope_reports_nothing_skipped():
+    _, _, result = material_run()
+    assert result.skipped_references == []
+
+
 def test_build_key_set_skips_blanks():
     assert build_key_set([{"plant": "NL01"}, {"plant": ""}], "plant") == {"NL01"}
 
