@@ -16,6 +16,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any, Callable
 
 import yaml
@@ -109,6 +110,108 @@ def _conditional_required(rule: Rule, record: dict[str, str]) -> bool:
     return normalise(record.get(rule.field_name)) != ""
 
 
+_COMPARATORS: dict[str, Callable[[Any, Any], bool]] = {
+    "lte": lambda a, b: a <= b,
+    "lt": lambda a, b: a < b,
+    "gte": lambda a, b: a >= b,
+    "gt": lambda a, b: a > b,
+    "eq": lambda a, b: a == b,
+    "neq": lambda a, b: a != b,
+}
+
+
+def _coerce_for_comparison(left: str, right: str) -> tuple[Any, Any]:
+    """Compare as numbers when both sides are numeric, else as dates, else text.
+
+    Comparing "9" and "10" as text puts 9 after 10, which would pass a
+    valid_from <= valid_to rule on a pair that is actually inverted.
+    """
+    try:
+        return float(left.replace(",", "")), float(right.replace(",", ""))
+    except ValueError:
+        pass
+    left_date, right_date = _parse_date(left), _parse_date(right)
+    if left_date is not None and right_date is not None:
+        return left_date, right_date
+    return left.upper(), right.upper()
+
+
+def _cross_field(rule: Rule, record: dict[str, str]) -> bool:
+    """Compare this field against another field on the same record.
+
+    Single-field rules cannot see that a validity period runs backwards, or
+    that a minimum order quantity exceeds the maximum. Those only show up when
+    two fields are read together.
+    """
+    other = normalise(record.get(rule.params["other_field"]))
+    value = normalise(record.get(rule.field_name))
+    if value == "" or other == "":
+        # Either side missing is a completeness question, already owned.
+        return True
+    left, right = _coerce_for_comparison(value, other)
+    return _COMPARATORS[rule.params["compare"]](left, right)
+
+
+_DATE_FORMATS = ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%m/%d/%Y", "%Y%m%d", "%d-%b-%Y")
+
+
+def _parse_date(raw: str) -> date | None:
+    """Parse a date in any of the formats legacy extracts commonly emit."""
+    text = normalise(raw)
+    if text == "":
+        return None
+    for fmt in _DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _date_valid(rule: Rule, record: dict[str, str]) -> bool:
+    """Field parses as a real date, and sits inside any stated bounds.
+
+    SAP's "no end date" sentinel 9999-12-31 is accepted explicitly rather than
+    failing an upper bound: it is a legitimate value meaning open-ended, and
+    rejecting it would hold back every record with an unlimited validity.
+    """
+    value = normalise(record.get(rule.field_name))
+    if value == "":
+        return True
+    parsed = _parse_date(value)
+    if parsed is None:
+        return False
+    if parsed == date(9999, 12, 31):
+        return True
+    not_before = rule.params.get("not_before")
+    not_after = rule.params.get("not_after")
+    if not_before and parsed < _parse_date(str(not_before)):
+        return False
+    if not_after and parsed > _parse_date(str(not_after)):
+        return False
+    return True
+
+
+def _gtin_check_digit(rule: Rule, record: dict[str, str]) -> bool:
+    """Validate a GTIN/EAN check digit (GTIN-8, 12, 13 or 14).
+
+    Worth a rule of its own for a consumer-goods catalogue: a GTIN with a bad
+    check digit scans as nothing at the till and nothing at the warehouse door,
+    and the error is invisible to every length and pattern check because the
+    number is the right shape.
+    """
+    value = normalise(record.get(rule.field_name))
+    if value == "":
+        return True
+    if not value.isdigit() or len(value) not in (8, 12, 13, 14):
+        return False
+    digits = [int(d) for d in value]
+    body, check = digits[:-1], digits[-1]
+    # Weights alternate 3 and 1 from the rightmost body digit leftwards.
+    total = sum(d * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(body)))
+    return (10 - total % 10) % 10 == check
+
+
 _CHECKERS: dict[str, RuleChecker] = {
     "required": _required,
     "pattern": _pattern,
@@ -116,6 +219,9 @@ _CHECKERS: dict[str, RuleChecker] = {
     "max_length": _max_length,
     "numeric_range": _numeric_range,
     "conditional_required": _conditional_required,
+    "cross_field": _cross_field,
+    "date_valid": _date_valid,
+    "gtin_check_digit": _gtin_check_digit,
 }
 
 _DESCRIBERS: dict[str, Callable[[Rule], str]] = {
@@ -130,6 +236,23 @@ _DESCRIBERS: dict[str, Callable[[Rule], str]] = {
         f"{r.field_name} is required when {r.params['when_field']} is "
         f"{'/'.join(str(v) for v in r.params['when_value_in'])}, and is blank"
     ),
+    "cross_field": lambda r: (
+        f"{r.field_name} is not {_COMPARISON_WORDS[r.params['compare']]} "
+        f"{r.params['other_field']}"
+    ),
+    "date_valid": lambda r: f"{r.field_name} is not a usable date",
+    "gtin_check_digit": lambda r: (
+        f"{r.field_name} fails its GTIN check digit, so the barcode will not scan"
+    ),
+}
+
+_COMPARISON_WORDS = {
+    "lte": "on or before",
+    "lt": "before",
+    "gte": "on or after",
+    "gt": "after",
+    "eq": "equal to",
+    "neq": "different from",
 }
 
 
@@ -169,6 +292,7 @@ _REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {
     "allowed_values": ("values",),
     "max_length": ("length",),
     "conditional_required": ("when_field", "when_value_in"),
+    "cross_field": ("other_field", "compare"),
 }
 
 
@@ -183,6 +307,14 @@ def _validate_params(rule_id: str, kind: str, params: dict[str, Any]) -> None:
             re.compile(str(params["pattern"]))
         except re.error as exc:
             raise ValueError(f"rule {rule_id}: pattern does not compile: {exc}") from exc
+    if kind == "cross_field" and params["compare"] not in _COMPARATORS:
+        valid = ", ".join(sorted(_COMPARATORS))
+        raise ValueError(
+            f"rule {rule_id}: unknown comparison {params['compare']!r}; expected {valid}"
+        )
+    for bound in ("not_before", "not_after"):
+        if kind == "date_valid" and params.get(bound) and _parse_date(str(params[bound])) is None:
+            raise ValueError(f"rule {rule_id}: {bound} is not a readable date")
 
 
 def load_rules(path: str) -> list[Rule]:
