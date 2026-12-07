@@ -1,0 +1,130 @@
+# Profit centre master — finance master data.
+#
+# Material and business partner records both post against a profit centre, so
+# this domain has to load before either of them. That ordering is not written
+# down anywhere: it is derived from the `references` the other configs declare.
+
+domain: profit_center
+key_field: profit_center
+source_field: source_system
+
+rules:
+  - id: PC-001
+    field: profit_center
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      without a profit centre code nothing can post against it, and every
+      material and partner that references it becomes an orphan
+
+  - id: PC-002
+    field: profit_center
+    kind: pattern
+    dimension: CONFORMITY
+    severity: BLOCKING
+    params:
+      pattern: "PC-[A-Z]{3}-[A-Z]{2}"
+    business_impact: >-
+      the target naming standard is PC-<function>-<region>; a code outside it
+      breaks the reporting hierarchy that rolls profit centres into segments
+
+  - id: PC-003
+    field: description
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      an unnamed profit centre cannot be selected by a finance user or shown
+      on a management report
+
+  - id: PC-004
+    field: description
+    kind: max_length
+    dimension: CONFORMITY
+    severity: ADVISORY
+    params:
+      length: 40
+    business_impact: >-
+      the target description field holds 40 characters; longer names are
+      truncated on statutory reports
+
+  - id: PC-005
+    field: segment
+    kind: allowed_values
+    dimension: VALIDITY
+    severity: BLOCKING
+    params:
+      values: [ICE_CREAM, INGREDIENTS, PACKAGING, OVERHEAD]
+    business_impact: >-
+      segment drives external segment reporting; an unrecognised value puts
+      the profit centre outside every published figure
+
+  - id: PC-006
+    field: company_code
+    kind: required
+    dimension: COMPLETENESS
+    severity: BLOCKING
+    business_impact: >-
+      a profit centre not assigned to a company code cannot be posted to in
+      any ledger
+
+  - id: PC-007
+    field: valid_from
+    kind: date_valid
+    dimension: VALIDITY
+    severity: BLOCKING
+    params:
+      not_before: 2000-01-01
+    business_impact: >-
+      an unreadable start date means the profit centre is either not yet open
+      or open since a date finance cannot reconcile against
+
+  - id: PC-008
+    field: valid_from
+    kind: cross_field
+    dimension: CONSISTENCY
+    severity: BLOCKING
+    params:
+      other_field: valid_to
+      compare: lte
+    business_impact: >-
+      a validity period running backwards makes the profit centre closed
+      before it opened, so no posting date is ever valid
+
+  - id: PC-009
+    field: valid_to
+    kind: date_valid
+    dimension: VALIDITY
+    severity: BLOCKING
+    business_impact: >-
+      an unreadable end date leaves the close-down date ambiguous at year end
+
+value_maps:
+  segment:
+    map:
+      ICE_CREAM: ICE_CREAM
+      ICECREAM: ICE_CREAM
+      IC: ICE_CREAM
+      FROZEN: ICE_CREAM
+      INGREDIENTS: INGREDIENTS
+      INGR: INGREDIENTS
+      RAW: INGREDIENTS
+      PACKAGING: PACKAGING
+      PACK: PACKAGING
+      PKG: PACKAGING
+      OVERHEAD: OVERHEAD
+      OH: OVERHEAD
+      ADMIN: OVERHEAD
+
+  description:
+    pass_through: true
+
+references:
+  - id: PC-REF-001
+    field: company_code
+    target_domain: company_code
+    severity: BLOCKING
+    description: >-
+      the company code is not in migration scope, so the profit centre would
+      load without the legal entity it posts under

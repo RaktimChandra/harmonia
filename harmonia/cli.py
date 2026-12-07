@@ -265,6 +265,43 @@ def cmd_mapping_import(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_plan(args: argparse.Namespace) -> int:
+    from . import plan as plan_mod
+
+    configs = [DomainConfig.load(c) for c in args.config]
+    load_plan = plan_mod.build_plan(configs)
+
+    for measure, value in load_plan.summary().items():
+        print(f"{measure:<24}: {value}")
+
+    if not load_plan.is_loadable:
+        print("\nCycles blocking the sequence:")
+        for cycle in load_plan.cycles:
+            print(f"  {' -> '.join(cycle)}")
+        print("\nA cycle means a two-pass load: shells first, then the")
+        print("cross-references. Which object gets the shell pass is a")
+        print("migration decision, so it is not chosen automatically.")
+        return 1
+
+    print("\nLoad sequence:")
+    for step in load_plan.steps:
+        print(f"  Wave {step.wave}: {', '.join(step.domains)}")
+        print(f"          {step.reason}")
+
+    if load_plan.external:
+        print("\nMust already exist in the target before wave 1:")
+        for domain, target in sorted(set(load_plan.external)):
+            print(f"  {target:<20} referenced by {domain}")
+
+    if args.out:
+        path = Path(args.out)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(plan_mod.render_markdown(load_plan), encoding="utf-8")
+        print(f"\nPlan : {path}")
+
+    return 0
+
+
 def cmd_delta(args: argparse.Namespace) -> int:
     from . import delta as delta_mod
     from .report import write_workbook
@@ -366,6 +403,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_map_in.add_argument("--out", default="config/value_maps.generated.yaml")
     p_map_in.set_defaults(func=cmd_mapping_import)
+
+    p_plan = sub.add_parser(
+        "plan", help="derive the load sequence from the domains' dependencies"
+    )
+    p_plan.add_argument("--config", nargs="+", required=True)
+    p_plan.add_argument("--out", help="write the plan to this Markdown file")
+    p_plan.set_defaults(func=cmd_plan)
 
     p_delta = sub.add_parser("delta", help="compare this run against an earlier one")
     p_delta.add_argument("--before", help="earlier snapshot JSON")
